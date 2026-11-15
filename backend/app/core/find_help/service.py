@@ -399,15 +399,14 @@ def find_facilities_osm(
             )
             if tags.get(k)
         )
+        raw_specialty = (
+            tags.get("healthcare:speciality")
+            or tags.get("health_specialty")
+            or tags.get("amenity")
+            or ""
+        )
         specialty = [
-            s.strip()
-            for s in (
-                tags.get("healthcare:speciality")
-                or tags.get("health_specialty")
-                or tags.get("amenity")
-                or ""
-            ).replace(",", ";").split(";")
-            if s.strip()
+            s.strip() for s in raw_specialty.replace(",", ";").split(";") if s.strip()
         ]
         tier = 1 if kind in ("District Hospital", "Hospital") else 2
         facilities.append(
