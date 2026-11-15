@@ -130,6 +130,7 @@ function renderView() {
 async function searchFor(pin: string) {
   fireEvent.change(screen.getByPlaceholderText(/110029/), { target: { value: pin } });
   fireEvent.click(screen.getByRole("button", { name: /find nearest help/i }));
+  await waitFor(() => expect(screen.queryByText(/searching/i)).toBeNull());
   await waitFor(() => expect(mocks.get).toHaveBeenCalled());
 }
 
@@ -205,7 +206,8 @@ describe("Find Help against the facility directory", () => {
     renderView();
     await searchFor("302031");
 
-    fireEvent.click(screen.getByRole("button", { name: /show trusted only/i }));
+    const trustedBtn = await screen.findByRole("button", { name: /show trusted only/i });
+    fireEvent.click(trustedBtn);
     await waitFor(() =>
       expect(mocks.get).toHaveBeenLastCalledWith(
         "302031",
