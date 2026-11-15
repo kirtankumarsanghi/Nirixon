@@ -136,7 +136,7 @@ for (const meta of Object.values(DOMAINS)) {
 
 export const TIER_META: Record<
   Tier,
-  { title: string; hint: string; text: string; dot: string; soft: string; hex: string; hexLight: string; glow: string; summary: string; next: string }
+  { title: string; hint: string; text: string; dot: string; soft: string; tone: "moss" | "amber" | "brick"; hex: string; hexLight: string; glow: string; summary: string; next: string }
 > = {
   Typical: {
     title: "Typical",
@@ -144,6 +144,7 @@ export const TIER_META: Record<
     text: "text-moss",
     dot: "bg-moss",
     soft: "bg-moss-bg",
+    tone: "moss",
     hex: "#46692a",
     hexLight: "#8fbf5a",
     glow: "rgba(143,191,90,0.45)",
@@ -156,6 +157,7 @@ export const TIER_META: Record<
     text: "text-amber",
     dot: "bg-amber",
     soft: "bg-amber-bg",
+    tone: "amber",
     hex: "#92650f",
     hexLight: "#e8b13a",
     glow: "rgba(232,177,58,0.45)",
@@ -168,6 +170,7 @@ export const TIER_META: Record<
     text: "text-brick",
     dot: "bg-brick",
     soft: "bg-brick-bg",
+    tone: "brick",
     hex: "#c8452f",
     hexLight: "#ee6a4f",
     glow: "rgba(238,106,79,0.5)",
@@ -312,11 +315,11 @@ export function buildSummary(ci: CheckIn): string {
 }
 
 /** `hex` is for fills and dots on dark surfaces; `ink` is theme-aware text for light or card surfaces. */
-export function domainStatus(z: number): { level: 0 | 1 | 2; label: string; text: string; hex: string; ink: string } {
+export function domainStatus(z: number): { level: 0 | 1 | 2; label: string; text: string; tone: "moss" | "amber" | "brick"; hex: string; ink: string } {
   const lang = getActiveLang();
-  if (z >= -1) return { level: 0, label: translate(lang, "Going well"), text: "text-moss", hex: "#46692a", ink: "var(--color-moss)" };
-  if (z >= -2) return { level: 1, label: translate(lang, "Keep an eye on this"), text: "text-amber", hex: "#b8801c", ink: "var(--color-amber)" };
-  return { level: 2, label: translate(lang, "Worth discussing"), text: "text-brick", hex: "#c8452f", ink: "var(--color-brick)" };
+  if (z >= -1) return { level: 0, label: translate(lang, "Going well"), text: "text-moss", tone: "moss", hex: "#46692a", ink: "var(--color-moss)" };
+  if (z >= -2) return { level: 1, label: translate(lang, "Keep an eye on this"), text: "text-amber", tone: "amber", hex: "#b8801c", ink: "var(--color-amber)" };
+  return { level: 2, label: translate(lang, "Worth discussing"), text: "text-brick", tone: "brick", hex: "#c8452f", ink: "var(--color-brick)" };
 }
 
 /* ----------------------------- check-ins ----------------------------- */
@@ -410,12 +413,15 @@ export const ageBand = (m: number) => {
   return AGE_BANDS[7];
 };
 
-export const STATUS_META: Record<ChildStatus, { label: string; long: string; hex: string; soft: string; text: string }> = {
-  ontrack: { label: "On track", long: "Tier 1 · Typical", hex: "#6e9a3a", soft: "bg-moss-bg", text: "text-moss" },
-  watch: { label: "Watch closely", long: "Tier 2 · Monitor", hex: "#e0a526", soft: "bg-amber-bg", text: "text-amber" },
-  refer: { label: "Refer", long: "Tier 3 · Clinical", hex: "#d9533c", soft: "bg-brick-bg", text: "text-brick" },
-  overdue: { label: "Overdue", long: "Home visit due", hex: "#9a6aa6", soft: "bg-lilac-bg", text: "text-lilac" },
-  unscreened: { label: "Unscreened", long: "Needs first check", hex: "#cdb98c", soft: "bg-sand", text: "text-ink-2" },
+export const STATUS_META: Record<
+  ChildStatus,
+  { label: string; long: string; hex: string; soft: string; text: string; tone: "moss" | "amber" | "brick" | "lilac" | "sand" }
+> = {
+  ontrack: { label: "On track", long: "Tier 1 · Typical", hex: "#6e9a3a", soft: "bg-moss-bg", text: "text-moss", tone: "moss" },
+  watch: { label: "Watch closely", long: "Tier 2 · Monitor", hex: "#e0a526", soft: "bg-amber-bg", text: "text-amber", tone: "amber" },
+  refer: { label: "Refer", long: "Tier 3 · Clinical", hex: "#d9533c", soft: "bg-brick-bg", text: "text-brick", tone: "brick" },
+  overdue: { label: "Overdue", long: "Home visit due", hex: "#9a6aa6", soft: "bg-lilac-bg", text: "text-lilac", tone: "lilac" },
+  unscreened: { label: "Unscreened", long: "Needs first check", hex: "#cdb98c", soft: "bg-sand", text: "text-ink-2", tone: "sand" },
 };
 
 for (const meta of Object.values(STATUS_META)) {

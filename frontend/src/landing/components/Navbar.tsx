@@ -106,7 +106,8 @@ export default function Navbar({ onReplayIntro }: { onReplayIntro?: () => void }
         <div className="header-actions">
           <ThemeToggle />
           <a href={SCREENING_APP_URL} className="demo-btn" data-cursor="Start">
-            <span>Start check-in</span>
+            <span className="demo-label-full">Start check-in</span>
+            <span className="demo-label-short">Start</span>
             <span className="demo-arrow" aria-hidden>
               <ArrowUpRight className="h-4 w-4" />
             </span>

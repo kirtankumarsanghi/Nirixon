@@ -242,6 +242,38 @@ const SUBSPECIALTY_FILTERS = [
 type SubspecialtyId = (typeof SUBSPECIALTY_FILTERS)[number]["id"];
 type TierFilterId = "all" | "deic_rbsk" | "gov_hosp";
 
+/**
+ * Facility types that can serve each filter. DEICs are housed inside district
+ * hospitals (the reference data lists them as "District Hospital"), so every
+ * DEIC / RBSK / service filter must include hospitals, otherwise the list is
+ * empty for most locations. Returns undefined = no restriction.
+ */
+const TIER_TYPES: Record<TierFilterId, FacilityType[] | undefined> = {
+  all: undefined,
+  deic_rbsk: ["DEIC", "RBSK", "District Hospital"],
+  gov_hosp: ["District Hospital", "CHC", "PHC"],
+};
+const SERVICE_TYPES: Record<SubspecialtyId, FacilityType[] | undefined> = {
+  all: undefined,
+  dev_peds: ["DEIC", "RBSK", "District Hospital", "Hospital", "CHC"],
+  speech_audio: ["DEIC", "District Hospital", "Hospital", "CHC"],
+  neuro_motor: ["DEIC", "RBSK", "District Hospital", "Hospital", "CHC", "Clinic"],
+  learning_cgc: ["DEIC", "District Hospital", "Hospital", "Clinic"],
+};
+
+/** Types to request from the directory for the active filters (intersection). */
+function typesForFilters(
+  tier: TierFilterId,
+  sub: SubspecialtyId,
+): FacilityType[] | undefined {
+  const a = TIER_TYPES[tier];
+  const b = SERVICE_TYPES[sub];
+  if (!a) return b;
+  if (!b) return a;
+  const both = a.filter((t) => b.includes(t));
+  return both.length ? both : a;
+}
+
 const C = 220;
 const R = 190;
 
@@ -306,6 +338,9 @@ function facilityMatchesSubspecialty(
   sub: SubspecialtyId,
 ): boolean {
   if (sub === "all") return true;
+  // Any hospital-class facility of a type that serves this service qualifies;
+  // the directory was already queried for these types around the location.
+  if ((SERVICE_TYPES[sub] ?? []).includes(f.type)) return true;
   const specs = f.specialty.map((s) => s.toLowerCase());
   const nameLower = f.name.toLowerCase();
   if (sub === "dev_peds") {
@@ -886,6 +921,7 @@ export function FindHelp() {
   const [locating, setLocating] = useState(false);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [tierFilter, setTierFilter] = useState<TierFilterId>("all");
+  const [maxKm, setMaxKm] = useState<number | null>(null);
   const [subspecialtyFilter, setSubspecialtyFilter] =
     useState<SubspecialtyId>("all");
   const [lastCoords, setLastCoords] = useState<{
@@ -1092,23 +1128,32 @@ export function FindHelp() {
     only = verifiedOnly,
     resultOverride = screeningResult,
   ) => {
-    const d = raw.replace(/\D/g, "").slice(0, 6);
-    if (d.length < 6 || d[0] === "0") {
+    const query = raw.trim();
+    const numeric = /^\d+$/.test(query);
+    if (numeric && !/^[1-9]\d{5}$/.test(query)) {
       showToast(tr("Enter a 6-digit PIN code"));
+      return;
+    }
+    if (!numeric && query.length < 3) {
+      showToast(tr("Enter a 6-digit PIN or a city / area name"));
       return;
     }
     if (busy) return;
     setBusy(true);
     try {
-      const r = await facilitiesApi.get(d, {
+      const opts = {
         ageGroup,
         result: resultOverride,
-        limit: 12,
+        limit: 30,
+        types: activeTypesRef.current,
         verifiedOnly: only,
-      });
+      };
+      const r = numeric
+        ? await facilitiesApi.get(query, opts)
+        : await facilitiesApi.getPlace(query, opts);
       if (!r) return;
       setRes(r);
-      setAsked(d);
+      setAsked(query);
       setLastCoords(null);
       setSelectedFacilityId(r.facilities[0]?.id ?? null);
     } catch (e) {
@@ -1130,7 +1175,8 @@ export function FindHelp() {
       const r = await facilitiesApi.getNear(coords, {
         ageGroup,
         result: screeningResult,
-        limit: 12,
+        limit: 30,
+        types: activeTypesRef.current,
         verifiedOnly: only,
       });
       setRes(r);
@@ -1168,7 +1214,7 @@ export function FindHelp() {
       },
       () => {
         setLocating(false);
-        showToast("Location permission denied — enter a PIN instead");
+        showToast("Location permission denied — enter a PIN or city instead");
       },
       { enableHighAccuracy: false, timeout: 8000 },
     );
@@ -1188,22 +1234,52 @@ export function FindHelp() {
     return () => window.clearTimeout(t);
   }, []);
 
+  const activeTypes = useMemo(
+    () => typesForFilters(tierFilter, subspecialtyFilter),
+    [tierFilter, subspecialtyFilter],
+  );
+  const [shown, setShown] = useState(10);
+  const [updating, setUpdating] = useState(false);
+  useEffect(() => setShown(10), [res, tierFilter, subspecialtyFilter, maxKm]);
+  const activeTypesRef = useRef<FacilityType[] | undefined>(activeTypes);
+  activeTypesRef.current = activeTypes;
+  const resRef = useRef(res);
+  resRef.current = res;
+  const lastCoordsRef = useRef(lastCoords);
+  lastCoordsRef.current = lastCoords;
+  const searchNearRef = useRef(searchNear);
+  searchNearRef.current = searchNear;
+
+  // Filters are applied by the directory around the searched location (not just
+  // over the first few results), so each filter lists the real hospitals nearby.
+  const typesKey = (activeTypes ?? []).join("|");
+  const firstTypesRun = useRef(true);
+  useEffect(() => {
+    if (firstTypesRun.current) {
+      firstTypesRun.current = false;
+      return;
+    }
+    const cur = resRef.current;
+    if (!cur) return;
+    setUpdating(true);
+    const run = lastCoordsRef.current
+      ? searchNearRef.current(lastCoordsRef.current)
+      : cur.pin
+        ? searchRef.current(cur.pin)
+        : Promise.resolve();
+    void Promise.resolve(run).finally(() => setUpdating(false));
+  }, [typesKey]);
+
   const rawList = useMemo(() => res?.facilities ?? [], [res]);
   const list = useMemo(() => {
     return rawList.filter((f) => {
-      if (tierFilter === "deic_rbsk" && f.type !== "DEIC" && f.type !== "RBSK")
-        return false;
-      if (
-        tierFilter === "gov_hosp" &&
-        f.type !== "District Hospital" &&
-        f.type !== "CHC" &&
-        f.type !== "PHC"
-      )
+      if (tierFilter !== "all" && !TIER_TYPES[tierFilter]?.includes(f.type))
         return false;
       if (!facilityMatchesSubspecialty(f, subspecialtyFilter)) return false;
+      if (maxKm !== null && f.km > maxKm) return false;
       return true;
     });
-  }, [rawList, tierFilter, subspecialtyFilter]);
+  }, [rawList, tierFilter, subspecialtyFilter, maxKm]);
 
   /** Count how many live referrals in referralRecords match each facility on the map */
   const referralCountByFacilityId = useMemo(() => {
@@ -1991,17 +2067,16 @@ export function FindHelp() {
               <div className="grid gap-5 sm:grid-cols-[1.3fr_0.7fr]">
                 <label className="block">
                   <span className="mb-2.5 block font-mono text-[10.5px] font-semibold tracking-[0.2em] text-muted uppercase">
-                    {tr("Postal PIN code")}
+                    {tr("PIN code or city / area")}
                   </span>
                   <input
                     value={pin}
-                    onChange={(e) =>
-                      setPin(e.target.value.replace(/\D/g, "").slice(0, 6))
-                    }
+                    onChange={(e) => setPin(e.target.value.slice(0, 60))}
                     onKeyDown={(e) => e.key === "Enter" && void search(pin)}
-                    inputMode="numeric"
-                    placeholder="110029"
-                    className="w-full rounded-2xl border border-line-2 bg-card-2 px-5 py-4 font-mono text-[22px] font-semibold tracking-[0.15em] placeholder:text-ink/20 focus:border-sea focus:outline-none"
+                    inputMode="text"
+                    autoComplete="postal-code"
+                    placeholder={tr("110029 or Jaipur")}
+                    className="w-full rounded-2xl border border-line-2 bg-card-2 px-5 py-4 font-mono text-[18px] font-semibold tracking-[0.06em] placeholder:text-ink/20 focus:border-sea focus:outline-none"
                   />
                 </label>
                 <label className="block">
@@ -2019,8 +2094,7 @@ export function FindHelp() {
                 </label>
               </div>
               <p className="mt-3 text-[12px] text-muted">
-                Under 6 → DEIC & RBSK first · 6 and over → child guidance &
-                referral services first
+                {tr("Search by 6-digit PIN or a city / district name. Under 6 → DEIC & RBSK first · 6 and over → child guidance & referral services first.")}
               </p>
 
               <Btn
@@ -2402,7 +2476,7 @@ export function FindHelp() {
                 </div>
 
                 {/* Clean pill filters */}
-                {rawList.length > 0 && (
+                {(rawList.length > 0 || activeTypes) && (
                   <div className="mb-4 flex flex-wrap gap-2">
                     {(
                       [
@@ -2428,28 +2502,56 @@ export function FindHelp() {
                         {tf.label}
                       </button>
                     ))}
-                    {role === "clinician" &&
-                      SUBSPECIALTY_FILTERS.filter((s) => s.id !== "all").map(
-                        (sf) => (
-                          <button
-                            key={sf.id}
-                            type="button"
-                            onClick={() =>
-                              setSubspecialtyFilter(
-                                subspecialtyFilter === sf.id ? "all" : sf.id,
-                              )
-                            }
-                            className={cn(
-                              "rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition-colors",
-                              subspecialtyFilter === sf.id
-                                ? "border-sea bg-sea text-paper"
-                                : "border-line-2 bg-card text-ink-2 hover:border-ink/50",
-                            )}
-                          >
-                            {sf.label}
-                          </button>
-                        ),
-                      )}
+                    {SUBSPECIALTY_FILTERS.filter((s) => s.id !== "all").map(
+                      (sf) => (
+                        <button
+                          key={sf.id}
+                          type="button"
+                          onClick={() =>
+                            setSubspecialtyFilter(
+                              subspecialtyFilter === sf.id ? "all" : sf.id,
+                            )
+                          }
+                          className={cn(
+                            "rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition-colors",
+                            subspecialtyFilter === sf.id
+                              ? "border-sea bg-sea text-paper"
+                              : "border-line-2 bg-card text-ink-2 hover:border-ink/50",
+                          )}
+                        >
+                          {tr(sf.label)}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                )}
+
+                {rawList.length > 0 && (
+                  <div className="mb-4 flex flex-wrap items-center gap-2 text-[12px]">
+                    <span className="font-mono text-[10.5px] font-semibold tracking-[0.14em] text-muted uppercase">
+                      {tr("Distance")}
+                    </span>
+                    {([null, 5, 10, 25] as const).map((km) => (
+                      <button
+                        key={String(km)}
+                        type="button"
+                        aria-pressed={maxKm === km}
+                        onClick={() => setMaxKm(km)}
+                        className={cn(
+                          "rounded-full border px-3 py-1 font-semibold transition-colors",
+                          maxKm === km
+                            ? "border-ink bg-ink text-paper"
+                            : "border-line-2 bg-card text-ink-2 hover:border-ink/50",
+                        )}
+                      >
+                        {km === null ? tr("Any") : `≤ ${km} km`}
+                      </button>
+                    ))}
+                    {updating && (
+                      <span className="ml-2 flex items-center gap-1.5 text-muted" role="status">
+                        <Loader2 className="size-3.5 animate-spin" /> {tr("Updating…")}
+                      </span>
+                    )}
                   </div>
                 )}
 
@@ -2465,7 +2567,7 @@ export function FindHelp() {
                   </p>
                 )}
 
-                {list.length === 0 && rawList.length > 0 && (
+                {list.length === 0 && (rawList.length > 0 || activeTypes) && (
                   <div className="rounded-[30px] border border-dashed border-line-2 p-8 text-center">
                     <p className="text-[14px] font-semibold text-ink">
                       No facilities match this filter.
@@ -2485,7 +2587,7 @@ export function FindHelp() {
                 )}
 
                 <div className="space-y-3">
-                  {list.map((f, i) => {
+                  {list.slice(0, shown).map((f, i) => {
                     const isSelected = selectedFacility?.id === f.id;
                     const isCurrentChildHandoff = referralMatchesFacility(
                       activeReferral,
@@ -2556,6 +2658,11 @@ export function FindHelp() {
                               <p className="mt-1 text-[13px] text-ink-2">
                                 {f.address || `${f.district}, ${f.state}`}
                               </p>
+                              {f.type === "DEIC" && (
+                                <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+                                  {tr("DEIC services are usually hosted at the district hospital — ask for the DEIC desk.")}
+                                </p>
+                              )}
                               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                                 <p className="font-mono text-[13px] font-semibold">
                                   {tr("about {n} km", { n: f.km })}
@@ -2625,6 +2732,15 @@ export function FindHelp() {
                                       Attach to visit pass
                                     </Btn>
                                   )}
+                                  {f.phone && (
+                                    <a
+                                      href={`tel:${f.phone.replace(/[^\d+]/g, "")}`}
+                                      aria-label={`${tr("Call")} ${f.name} · ${f.phone}`}
+                                      className="inline-flex items-center gap-1.5 rounded-full border border-line-2 px-3 py-1.5 text-[11.5px] font-semibold text-ink hover:bg-sand"
+                                    >
+                                      <PhoneCall className="size-3.5" /> {tr("Call")}
+                                    </a>
+                                  )}
                                   <Btn
                                     size="xs"
                                     variant="light"
@@ -2646,10 +2762,11 @@ export function FindHelp() {
                                     )}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
+                                    aria-label={`${tr("Directions")} · ${f.name}`}
                                     className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 text-[11px] font-semibold text-paper transition-colors hover:bg-night-3"
                                   >
                                     <ExternalLink className="size-3.5" />{" "}
-                                    {tr("Map")}
+                                    {tr("Directions")}
                                   </a>
                                 </div>
                               </div>
@@ -2660,6 +2777,13 @@ export function FindHelp() {
                     );
                   })}
                 </div>
+                {list.length > shown && (
+                  <div className="mt-4 flex justify-center">
+                    <Btn variant="outline" onClick={() => setShown((n) => n + 10)}>
+                      {tr("Show more")} ({list.length - shown})
+                    </Btn>
+                  </div>
+                )}
                 <p className="mt-4 text-[12px] leading-relaxed text-muted">
                   {res.trust_note}
                 </p>

@@ -8,12 +8,20 @@ from __future__ import annotations
 
 import collections
 import math
+import os
 import sqlite3
 import statistics
 from urllib.parse import quote_plus
 
+import httpx
+
 EARTH_KM = 6371.0088
 NEARBY_KM = 25.0  # a facility within this distance counts as "nearby"
+OSM_OVERPASS_URL = os.environ.get(
+    "NIRIXON_OSM_OVERPASS_URL", "https://overpass-api.de/api/interpreter"
+)
+OSM_TIMEOUT_S = float(os.environ.get("NIRIXON_OSM_TIMEOUT_S", "8"))
+OSM_USER_AGENT = "Nirixon-find-help/1.0 (+https://nirixon-api.onrender.com)"
 
 HELPLINES = [
     {
@@ -297,6 +305,173 @@ def _ranked(rows, lat, lng, limit, age_group=None, by_relevance=False):
     return scored[:limit]
 
 
+def _osm_enabled() -> bool:
+    # On by default so uncovered areas get live results; pytest's conftest and
+    # offline deployments can turn it off with NIRIXON_OSM_ENABLED=0.
+    return os.environ.get("NIRIXON_OSM_ENABLED", "1").strip().lower() not in (
+        "0",
+        "false",
+        "no",
+        "off",
+    )
+
+
+def _osm_type(tags: dict) -> str | None:
+    amenity = (tags.get("amenity") or "").lower()
+    healthcare = (tags.get("healthcare") or "").lower()
+    name = (tags.get("name") or "").lower()
+    if amenity == "hospital" or healthcare == "hospital":
+        return "District Hospital" if "district" in name else "Hospital"
+    if amenity in ("clinic", "doctors") or healthcare in ("clinic", "doctor"):
+        return "Clinic"
+    return None
+
+
+def find_facilities_osm(
+    lat: float,
+    lng: float,
+    limit: int = 10,
+    age_group: str | None = None,
+    *,
+    district: str = "",
+    state: str = "",
+    types: list[str] | None = None,
+) -> list[dict]:
+    """Live OpenStreetMap fallback for areas with no rows in the reference DB.
+
+    Overpass results are crowd-sourced, so they are always returned as
+    ``unverified`` / "Mapped only" and are skipped when ``verified_only`` is set.
+    Network failures degrade silently to an empty list.
+    """
+    if not _osm_enabled():
+        return []
+    radius = int(NEARBY_KM * 1000)
+    query = (
+        f"[out:json][timeout:{max(3, int(OSM_TIMEOUT_S) - 1)}];"
+        "("
+        f'nwr["amenity"~"^(hospital|clinic|doctors)$"](around:{radius},{lat},{lng});'
+        f'nwr["healthcare"~"^(hospital|clinic|doctor)$"](around:{radius},{lat},{lng});'
+        ");out center tags;"
+    )
+    try:
+        response = httpx.post(
+            OSM_OVERPASS_URL,
+            data={"data": query},
+            timeout=OSM_TIMEOUT_S,
+            headers={"User-Agent": OSM_USER_AGENT},
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except Exception:  # noqa: BLE001 - offline / rate-limited / malformed response
+        return []
+
+    facilities: list[dict] = []
+    seen: set[tuple[str, int, int]] = set()
+    for element in payload.get("elements", []):
+        tags = element.get("tags") or {}
+        name = (tags.get("name") or tags.get("name:en") or "").strip()
+        kind = _osm_type(tags)
+        if not name or kind is None:
+            continue
+        if types and kind not in types:
+            continue
+        center = element.get("center") or {}
+        elat = element.get("lat", center.get("lat"))
+        elng = element.get("lon", center.get("lon"))
+        if not isinstance(elat, (int, float)) or not isinstance(elng, (int, float)):
+            continue
+        km = haversine_km(lat, lng, float(elat), float(elng))
+        if km > NEARBY_KM:
+            continue
+        key = (name.casefold(), round(float(elat) * 1000), round(float(elng) * 1000))
+        if key in seen:
+            continue
+        seen.add(key)
+        address = " ".join(
+            tags.get(k, "")
+            for k in (
+                "addr:housenumber",
+                "addr:street",
+                "addr:suburb",
+                "addr:city",
+                "addr:district",
+                "addr:state",
+            )
+            if tags.get(k)
+        )
+        specialty = [
+            s.strip()
+            for s in (
+                tags.get("healthcare:speciality")
+                or tags.get("health_specialty")
+                or tags.get("amenity")
+                or ""
+            ).replace(",", ";").split(";")
+            if s.strip()
+        ]
+        tier = 1 if kind in ("District Hospital", "Hospital") else 2
+        facilities.append(
+            {
+                "id": f"osm:{element.get('type')}:{element.get('id')}",
+                "name": name,
+                "type": kind,
+                "km": round(km, 1),
+                "phone": tags.get("phone") or tags.get("contact:phone") or None,
+                "address": address,
+                "district": tags.get("addr:district") or district,
+                "state": tags.get("addr:state") or state,
+                "lat": float(elat),
+                "lng": float(elng),
+                "source": "OpenStreetMap (ODbL)",
+                "verified_at": None,
+                "specialty": specialty,
+                "relevance": {"tier": tier, "label": TIER_LABELS[tier]},
+                "trust": {
+                    "level": "unverified",
+                    "rank": TRUST_ORDER["unverified"],
+                    "label": TRUST_LABELS["unverified"],
+                    "verified_at": None,
+                    "verified_by": None,
+                    "source": "OpenStreetMap (ODbL)",
+                },
+            }
+        )
+
+    facilities.sort(key=lambda f: f["km"])
+    return facilities[:limit]
+
+
+def attach_osm_fallback(
+    response: dict,
+    limit: int,
+    age_group: str | None,
+    types: list[str] | None,
+    *,
+    verified_only: bool,
+) -> dict:
+    """Fill an empty DB result with live OSM facilities when enabled."""
+    if verified_only or response.get("facilities"):
+        return response
+    loc = response.get("resolved")
+    if not loc or loc.get("lat") is None or loc.get("lng") is None:
+        return response
+    facilities = find_facilities_osm(
+        float(loc["lat"]),
+        float(loc["lng"]),
+        limit,
+        age_group,
+        district=loc.get("district") or "",
+        state=loc.get("state") or "",
+        types=types,
+    )
+    if not facilities:
+        return response
+    response["facilities"] = facilities
+    response["coverage"] = "osm"
+    response["trust_summary"] = {"unverified": len(facilities)}
+    return response
+
+
 def find_facilities(
     conn: sqlite3.Connection,
     pin: str,
@@ -458,6 +633,57 @@ def resolve_coords(conn: sqlite3.Connection, lat: float, lng: float) -> dict | N
         "approximate": False,
         "match": "gps",
     }
+
+
+def resolve_place(conn: sqlite3.Connection, place: str) -> dict | None:
+    """City / district / state name -> a central point (median of its PIN offices).
+
+    Matches district first, then state. Case-insensitive; returns None if unknown.
+    """
+    text = place.strip()
+    if len(text) < 3:
+        return None
+    for col in ("district", "state"):
+        rows = conn.execute(
+            f"SELECT * FROM pincodes WHERE {col} LIKE ? COLLATE NOCASE", (f"%{text}%",)
+        ).fetchall()
+        if rows:
+            return {
+                "pin": text,
+                "district": statistics.mode(r["district"] for r in rows),
+                "state": statistics.mode(r["state"] for r in rows),
+                "lat": statistics.median(r["lat"] for r in rows),
+                "lng": statistics.median(r["lng"] for r in rows),
+                "approximate": True,
+                "match": f"place_{col}",
+            }
+    return None
+
+
+def find_facilities_place(
+    conn: sqlite3.Connection,
+    place: str,
+    types: list[str] | None = None,
+    limit: int = 10,
+    age_group: str | None = None,
+    result: str | None = None,
+    *,
+    verified_only: bool = False,
+) -> dict:
+    """Facilities around a named city/district (same ranking as the PIN path)."""
+    point = resolve_place(conn, place)
+    if point is None:
+        return _empty_response(place.strip(), age_group, result)
+    return find_facilities(
+        conn,
+        place.strip(),
+        types,
+        limit,
+        age_group,
+        result,
+        loc=point,
+        verified_only=verified_only,
+    )
 
 
 def find_facilities_near(

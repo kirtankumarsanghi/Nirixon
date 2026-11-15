@@ -198,15 +198,15 @@ export function CtaPill({
 
 /* ------------------------------ chips ------------------------------- */
 
-const CHIP: Record<string, string> = {
-  moss: "bg-moss-bg text-moss",
-  amber: "bg-amber-bg text-amber",
-  brick: "bg-brick-bg text-brick",
-  lilac: "bg-lilac-bg text-lilac",
-  sea: "bg-sea-bg text-sea",
-  sand: "bg-sand text-ink-2",
-  night: "bg-white/10 text-paper",
-  rust: "bg-[#f6dccb] text-rust",
+const CHIP_DOT: Record<string, string> = {
+  moss: "#8fbf5a",
+  amber: "#e8b13a",
+  brick: "#ee6a4f",
+  lilac: "#c79ad0",
+  sea: "#5aa6c4",
+  sand: "#b8a06d",
+  night: "#fff4dc",
+  rust: "#ea8f63",
 };
 
 export function Chip({
@@ -214,18 +214,18 @@ export function Chip({
   children,
   className,
 }: {
-  tone?: keyof typeof CHIP;
+  tone?: keyof typeof CHIP_DOT;
   children: ReactNode;
   className?: string;
 }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] whitespace-nowrap",
-        CHIP[tone],
+        "inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] whitespace-nowrap",
         className
       )}
     >
+      <span className="size-1.5 shrink-0 rounded-full" style={{ background: CHIP_DOT[tone] }} aria-hidden="true" />
       {children}
     </span>
   );

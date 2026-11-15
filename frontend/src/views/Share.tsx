@@ -67,10 +67,18 @@ export function Share() {
       <div className="mt-12 grid items-start gap-6 lg:grid-cols-[0.8fr_1.2fr]">
         {/* chooser */}
         <div className="space-y-3">
-          <p className="font-mono text-[10.5px] font-semibold tracking-[0.22em] text-muted uppercase">{tr("Which check-in?")}</p>
-          {checkIns.map((c, i) => {
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <p className="font-mono text-[10.5px] font-semibold tracking-[0.22em] text-muted uppercase">{tr("Which check-in?")}</p>
+            {checkIns.length > 4 && (
+              <span className="font-mono text-[10px] whitespace-nowrap text-muted">
+                {tr("Latest 4 of {n}", { n: checkIns.length })}
+              </span>
+            )}
+          </div>
+          {checkIns.slice(0, 4).map((c, i) => {
             const e = evaluate(c.scores, c.regression);
-            const m = TIER_META[e.tier];
+            const cTier = c.tier ?? e.tier;
+            const m = TIER_META[cTier];
             const sel = c.id === id;
             return (
               <Reveal key={c.id} delay={i * 60}>
@@ -83,7 +91,7 @@ export function Share() {
                 >
                   <span className="size-4 shrink-0 rounded-full" style={{ background: m.hexLight }} />
                   <span className="flex-1">
-                    <span className="block font-display text-[30px] leading-none uppercase">{e.tier}</span>
+                    <span className="block font-display text-[30px] leading-none uppercase">{cTier}</span>
                     <span className={cn("mt-1 block font-mono text-[11px]", sel ? "text-paper/60" : "text-muted")}>
                       {fmtDate(c.date, true)} · {c.ageMonths} mo
                     </span>
@@ -95,6 +103,33 @@ export function Share() {
               </Reveal>
             );
           })}
+
+          {checkIns.length > 4 && (
+            <div className="rounded-[26px] border border-line-2 bg-card p-4">
+              <label
+                htmlFor="share-checkin-select"
+                className="block font-mono text-[10px] font-semibold tracking-[0.16em] text-muted uppercase"
+              >
+                {tr("All {n} saved check-ins", { n: checkIns.length })}
+              </label>
+              <select
+                id="share-checkin-select"
+                value={ci.id}
+                onChange={(e) => setId(e.target.value)}
+                className="nrx-select mt-2 w-full rounded-full border border-line-2 bg-card-2 py-2.5 pr-9 pl-4 text-[12px] font-semibold text-ink outline-none focus:border-sea"
+              >
+                {checkIns.map((c, idx) => {
+                  const cTier = c.tier ?? evaluate(c.scores, c.regression).tier;
+                  return (
+                    <option key={c.id} value={c.id}>
+                      {idx === 0 ? "Latest · " : `#${checkIns.length - idx} · `}
+                      {fmtDate(c.date, true)} · {c.ageMonths} mo · {cTier}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          )}
 
           <div className="rounded-[26px] border border-dashed border-line-2 p-5">
             <p className="flex items-center gap-2 font-mono text-[10.5px] font-semibold tracking-[0.2em] text-muted uppercase">

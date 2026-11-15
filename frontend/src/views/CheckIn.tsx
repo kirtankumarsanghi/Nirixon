@@ -947,7 +947,7 @@ export function CheckIn() {
                 {safety && <ShieldAlert className="mt-0.5 size-4 shrink-0 text-[#ee6a4f]" />}
                 <span><b className="text-paper">Why: </b>{reason}</span>
               </p>
-              <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-[12px] font-semibold">
+              <p className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-[12px] font-semibold">
                 <Check className="size-4 text-[#8fbf5a]" />
                 {assisting
                   ? targetChild
@@ -957,7 +957,7 @@ export function CheckIn() {
               </p>
             </div>
             <div>
-              <Radar scores={result.scores} irt={result.irt} tone={meta.hexLight} />
+              <Radar scores={result.scores} tone={meta.hexLight} />
             </div>
           </div>
         </section>

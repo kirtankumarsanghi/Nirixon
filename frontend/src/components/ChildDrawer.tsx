@@ -80,10 +80,7 @@ export function ChildDrawer({ child, onClose, onScreen, onRefer, onContacted, on
             </div>
 
             <div className="mt-5 flex flex-wrap items-center gap-2">
-              <span className={cn("inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[12px] font-bold", st.soft, st.text)}>
-                <span className="size-2 rounded-full" style={{ background: st.hex }} />
-                {tr(st.label)}
-              </span>
+              <Chip tone={st.tone}>{tr(st.label)}</Chip>
               <Chip>{ageBand(child.ageMonths)} · {tr("{n} mo", { n: child.ageMonths })}</Chip>
               <Chip>{tr("Sector")} {child.sector}</Chip>
               {child.handoff === "queued" && <Chip tone="lilac">{tr("Handoff queued")}</Chip>}
@@ -107,9 +104,9 @@ export function ChildDrawer({ child, onClose, onScreen, onRefer, onContacted, on
               <div className="mt-7">
                 <div className="flex items-center justify-between">
                   <p className="font-mono text-[10.5px] font-semibold tracking-[0.2em] text-muted uppercase">{tr("Area scores (SD)")}</p>
-                  <span className={cn("rounded-full px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider", TIER_META[ev.tier].soft, TIER_META[ev.tier].text)}>
+                  <Chip tone={TIER_META[ev.tier].tone}>
                     {ev.tier} · {TIER_META[ev.tier].hint}
-                  </span>
+                  </Chip>
                 </div>
                 <div className="mt-4 space-y-3.5">
                   {domainKeys(child.scores).map((k) => {

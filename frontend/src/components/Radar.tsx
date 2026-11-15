@@ -10,8 +10,6 @@ const rad = (z: number) => ((Math.max(-3, Math.min(1, z)) + 3) / 4) * R;
 interface Props {
   scores: Scores;
   prev?: Scores;
-  /** Per-domain IRT theta (Module B). Shown as a secondary label when present. */
-  irt?: Record<string, number>;
   selected?: string;
   onSelect?: (d: string) => void;
   tone: string;
@@ -21,7 +19,7 @@ interface Props {
  * Radar with one axis per domain present in the data (six for Module A, eight
  * for Module B) and the −1 / −2 SD guide rings. Domain count is never padded.
  */
-export function Radar({ scores, prev, irt, selected, onSelect, tone }: Props) {
+export function Radar({ scores, prev, selected, onSelect, tone }: Props) {
   const keys = domainKeys(scores);
   const n = keys.length;
   if (n < 3) return null; // a radar polygon needs at least three axes
@@ -107,13 +105,35 @@ export function Radar({ scores, prev, irt, selected, onSelect, tone }: Props) {
         const c = Math.cos(ang(i));
         const anchor = c > 0.3 ? "start" : c < -0.3 ? "end" : "middle";
         const sel = selected === k;
-        const theta = irt?.[k];
         const dx = anchor === "start" ? 6 : anchor === "end" ? -6 : 0;
+        // Long axis names run past the viewBox on narrow phones. Break them into
+        // at most two lines so every label stays fully readable.
+        const label = (DOMAINS[k]?.label ?? k).toUpperCase();
+        const tokens = label.split(/\s+/).flatMap((word) => {
+          const at = word.indexOf("-");
+          return at > 0 && at < word.length - 1 ? [word.slice(0, at + 1), word.slice(at + 1)] : [word];
+        });
+        let lines = [label];
+        if (tokens.length > 1) {
+          let best = 1;
+          let bestDiff = Infinity;
+          for (let cut = 1; cut < tokens.length; cut++) {
+            const a = tokens.slice(0, cut).join(" ").length;
+            const b = tokens.slice(cut).join(" ").length;
+            const diff = Math.abs(a - b);
+            if (diff < bestDiff) {
+              bestDiff = diff;
+              best = cut;
+            }
+          }
+          lines = [tokens.slice(0, best).join(" "), tokens.slice(best).join(" ")];
+        }
+        const lineHeight = 11;
         return (
           <g key={k}>
             <text
               x={x + dx}
-              y={y + 4}
+              y={y + 4 - ((lines.length - 1) * lineHeight) / 2}
               textAnchor={anchor}
               fontSize="11"
               fontFamily="JetBrains Mono, monospace"
@@ -123,13 +143,12 @@ export function Radar({ scores, prev, irt, selected, onSelect, tone }: Props) {
               className="cursor-pointer select-none"
               onClick={() => onSelect?.(k)}
             >
-              {(DOMAINS[k]?.label ?? k).toUpperCase()}
+              {lines.map((line, li) => (
+                <tspan key={li} x={x + dx} dy={li === 0 ? 0 : lineHeight}>
+                  {line}
+                </tspan>
+              ))}
             </text>
-            {typeof theta === "number" && (
-              <text x={x + dx} y={y + 16} textAnchor={anchor} fontSize="9" fontFamily="JetBrains Mono, monospace" fill="rgba(255,244,220,.5)" letterSpacing="0.5">
-                θ {theta.toFixed(1)}
-              </text>
-            )}
           </g>
         );
       })}

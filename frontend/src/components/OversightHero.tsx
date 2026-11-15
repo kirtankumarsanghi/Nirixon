@@ -49,9 +49,9 @@ export function OversightHero({
   return (
     <section className={cn("overflow-hidden rounded-[44px] bg-night p-6 text-paper sm:p-10", className)}>
       <div className="grid items-center gap-8 lg:grid-cols-[auto_1fr]">
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-4 sm:gap-6">
           <div className="relative shrink-0">
-            <svg viewBox="0 0 120 120" className="size-[132px] -rotate-90" aria-hidden>
+            <svg viewBox="0 0 120 120" className="size-[92px] -rotate-90 sm:size-[132px]" aria-hidden>
               <circle cx="60" cy="60" r={r} fill="none" stroke="rgba(255,244,220,.12)" strokeWidth="10" />
               <circle
                 cx="60"
@@ -67,8 +67,8 @@ export function OversightHero({
               />
             </svg>
           </div>
-          <div>
-            <p className="font-display text-[64px] leading-none text-peach">{shown}%</p>
+          <div className="min-w-0">
+            <p className="font-display text-[42px] leading-none text-peach sm:text-[64px]">{shown}%</p>
             <p className="mt-1 font-mono text-[10px] tracking-[0.16em] text-paper/60 uppercase">{ringLabel}</p>
             <p className="mt-2 text-[13px] leading-snug text-paper/70">{ringSub}</p>
           </div>
@@ -82,7 +82,7 @@ export function OversightHero({
                   <span>{t.label}</span>
                   {t.icon && <span className="text-paper/50">{t.icon}</span>}
                 </div>
-                <p className={cn("mt-3 font-display leading-none", t.valueClass ?? "text-[clamp(38px,4vw,52px)]")} style={{ color: t.color }}>{t.value}</p>
+                <p className={cn("mt-3 font-display leading-none break-words", t.valueClass ?? "text-[clamp(38px,4vw,52px)]")} style={{ color: t.color }}>{t.value}</p>
                 <p className="mt-1 text-[11px] leading-snug text-paper/50">{t.helper}</p>
               </>
             );

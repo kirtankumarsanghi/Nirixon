@@ -50,7 +50,7 @@ export function LogoSymbol({ className }: { className?: string }) {
 export function LogoWordmark({ className }: { className?: string }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
-    <svg viewBox="-4 14 370 92" className={className} role="img" aria-label="Nirixon" fill="none">
+    <svg viewBox="-4 14 370 92" className={cn("logo-wordmark", className)} role="img" aria-label="Nirixon" fill="none">
       <defs>
         <clipPath id={`wb${uid}`}>
           <rect x="-10" y="0" width="400" height="100" />

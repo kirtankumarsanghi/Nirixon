@@ -30,60 +30,99 @@ export function toTier(classification: string | null | undefined): Tier {
 }
 
 const clampZ = (v: number) => Math.max(-3, Math.min(1, v));
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/** A Module B track that was never asked (or has no answers) carries no score. */
+function trackAsked(d: unknown): boolean {
+  if (!d || typeof d !== "object") return false;
+  const t = d as { state?: unknown; n?: unknown };
+  if (t.state === "Not asked") return false;
+  if (typeof t.n === "number" && t.n <= 0) return false;
+  return true;
+}
+
+/**
+ * Module B per-area display score. The engine's `irt_theta` is a latent DEFICIT
+ * value (higher = more concern) and is wrong-way-round for the design's
+ * developmental axis, so it is never used directly when the engine's own
+ * state / concern score exist. Output is monotonic in concern and always lands
+ * in the band matching the engine's state (Typical ≥ −1, Monitor −2…−1, Refer < −2).
+ * Display transform only — not a clinical z-score.
+ */
+export function moduleBTrackToZ(d: unknown): number | null {
+  if (!trackAsked(d)) return null;
+  const t = d as { state?: unknown; score?: unknown; irt_theta?: unknown };
+  const state = typeof t.state === "string" ? t.state : "";
+  const concern =
+    typeof t.score === "number" && Number.isFinite(t.score)
+      ? Math.max(0, Math.min(1, t.score))
+      : null;
+  if (state === "Typical") {
+    return r2(0.4 - Math.min(1, (concern ?? 0.1) / 0.4) * 1.15);
+  }
+  if (state === "Monitor") {
+    const c = concern ?? 0.5;
+    return r2(-1.15 - Math.max(0, Math.min(1, (c - 0.35) / 0.35)) * 0.7);
+  }
+  if (state === "Refer" || state === "Flag") {
+    const c = concern ?? 0.8;
+    return r2(-2.1 - Math.max(0, Math.min(1, (c - 0.6) / 0.4)) * 0.5);
+  }
+  if (concern !== null) return r2(score01ToZ(1 - concern));
+  if (typeof t.irt_theta === "number") return clampZ(-t.irt_theta);
+  return null;
+}
+
+function scoresFromDetails(details: Record<string, unknown>): Scores {
+  const out: Scores = {};
+  for (const [key, d] of Object.entries(details)) {
+    const z = moduleBTrackToZ(d);
+    if (z !== null) out[designDomain(key)] = z;
+  }
+  return out;
+}
+
+function irtFromDetails(details: Record<string, unknown>): Record<string, number> | undefined {
+  const out: Record<string, number> = {};
+  for (const [key, d] of Object.entries(details)) {
+    if (!trackAsked(d)) continue;
+    const theta = (d as { irt_theta?: unknown })?.irt_theta;
+    if (typeof theta === "number") out[designDomain(key)] = theta;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 
 /** Per-domain score map: Module A from normalized domain_scores, Module B from
- *  the per-domain IRT theta in domain_details. Domains present are never padded. */
+ *  the engine's per-area state/concern in domain_details. Never padded. */
 export function scoresFromSession(s: SessionSummary): Scores {
-  const details = s.domain_details ?? {};
-  if (Object.keys(details).length) {
-    const out: Scores = {};
-    for (const [key, d] of Object.entries(details)) {
-      const theta = d?.irt_theta;
-      if (typeof theta === "number") out[designDomain(key)] = clampZ(theta);
-    }
-    if (Object.keys(out).length) return out;
+  const details = (s.domain_details ?? {}) as Record<string, unknown>;
+  const moduleB = (s.module ?? "").toUpperCase() === "B";
+  if (Object.keys(details).length || moduleB) {
+    const out = scoresFromDetails(details);
+    // Module B domains are only ever scored from their own tracks; never fall
+    // back to domain_scores, which may include areas that were not asked.
+    if (Object.keys(out).length || moduleB) return out;
   }
   return toScores(s.domain_scores);
 }
 
 export function irtFromSession(s: SessionSummary): Record<string, number> | undefined {
-  const details = s.domain_details ?? {};
-  const out: Record<string, number> = {};
-  for (const [key, d] of Object.entries(details)) {
-    const theta = d?.irt_theta;
-    if (typeof theta === "number") out[designDomain(key)] = theta;
-  }
-  return Object.keys(out).length ? out : undefined;
+  return irtFromDetails((s.domain_details ?? {}) as Record<string, unknown>);
 }
 
-const thetaOf = (d: unknown): number | undefined =>
-  typeof (d as { irt_theta?: unknown })?.irt_theta === "number"
-    ? ((d as { irt_theta: number }).irt_theta)
-    : undefined;
-
-/** Per-domain score map from a completed ResultPayload (Module A domain_scores
- *  or Module B per-domain IRT theta). Domains present are never padded. */
+/** Per-domain score map from a completed ResultPayload. Never padded. */
 export function scoresFromResult(r: ResultPayload): Scores {
-  const details = r.domain_details ?? {};
-  if (Object.keys(details).length) {
-    const out: Scores = {};
-    for (const [key, d] of Object.entries(details)) {
-      const theta = thetaOf(d);
-      if (typeof theta === "number") out[designDomain(key)] = clampZ(theta);
-    }
-    if (Object.keys(out).length) return out;
+  const details = (r.domain_details ?? {}) as Record<string, unknown>;
+  const moduleB = (r.module ?? "").toUpperCase() === "B";
+  if (Object.keys(details).length || moduleB) {
+    const out = scoresFromDetails(details);
+    if (Object.keys(out).length || moduleB) return out;
   }
   return toScores(r.domain_scores);
 }
 
 export function irtFromResult(r: ResultPayload): Record<string, number> | undefined {
-  const details = r.domain_details ?? {};
-  const out: Record<string, number> = {};
-  for (const [key, d] of Object.entries(details)) {
-    const theta = thetaOf(d);
-    if (typeof theta === "number") out[designDomain(key)] = theta;
-  }
-  return Object.keys(out).length ? out : undefined;
+  return irtFromDetails((r.domain_details ?? {}) as Record<string, unknown>);
 }
 
 /** Backend completed session → the design's CheckIn shape. */

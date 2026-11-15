@@ -4,13 +4,13 @@ import type { FacilitiesResponse } from "../api/types";
 import { AppProvider } from "../store";
 import { FindHelp } from "../views/FindHelp";
 
-const mocks = vi.hoisted(() => ({ get: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), getPlace: vi.fn(), getNear: vi.fn() }));
 
 vi.mock("../api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/client")>();
   return {
     ...actual,
-    facilitiesApi: { get: mocks.get },
+    facilitiesApi: { ...actual.facilitiesApi, get: mocks.get, getPlace: mocks.getPlace, getNear: mocks.getNear },
     api: { ...actual.api, getSessions: vi.fn(async () => []) },
     referralApi: { ...actual.referralApi, getChildren: vi.fn(async () => []) },
   };
@@ -128,7 +128,7 @@ function renderView() {
 }
 
 async function searchFor(pin: string) {
-  fireEvent.change(screen.getByPlaceholderText("110029"), { target: { value: pin } });
+  fireEvent.change(screen.getByPlaceholderText(/110029/), { target: { value: pin } });
   fireEvent.click(screen.getByRole("button", { name: /find nearest help/i }));
   await waitFor(() => expect(mocks.get).toHaveBeenCalled());
 }
@@ -139,11 +139,14 @@ describe("Find Help against the facility directory", () => {
     const out = renderView();
     await searchFor("302031");
 
-    expect(mocks.get).toHaveBeenCalledWith("302031", {
-      ageGroup: "0-5",
-      limit: 12,
-      verifiedOnly: false,
-    });
+    expect(mocks.get).toHaveBeenCalledWith(
+      "302031",
+      expect.objectContaining({
+        ageGroup: "0-5",
+        limit: 30,
+        verifiedOnly: false,
+      }),
+    );
     await waitFor(() => expect(screen.getAllByText("SMS Hospital").length).toBeGreaterThan(0));
     const text = out.container.textContent ?? "";
     expect(text).toContain("about 3.2 km");
@@ -157,6 +160,20 @@ describe("Find Help against the facility directory", () => {
     expect(screen.getAllByText("Mapped only").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Verified Jan 2026/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/OpenStreetMap contributors/).length).toBeGreaterThan(0);
+  });
+
+  it("searches by city or area name", async () => {
+    mocks.get.mockResolvedValue(nearby);
+    mocks.getPlace.mockResolvedValue(nearby);
+    renderView();
+    fireEvent.change(screen.getByPlaceholderText(/110029/), { target: { value: "Jaipur" } });
+    fireEvent.click(screen.getByRole("button", { name: /find nearest help/i }));
+    await waitFor(() =>
+      expect(mocks.getPlace).toHaveBeenCalledWith(
+        "Jaipur",
+        expect.objectContaining({ ageGroup: "0-5", limit: 30 }),
+      ),
+    );
   });
 
   it("falls back to DEIC counts, pathways and helplines when nothing is listed", async () => {
@@ -177,9 +194,9 @@ describe("Find Help against the facility directory", () => {
     renderView();
     // let the automatic first lookup settle, then check a bad PIN adds no further call
     await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(1));
-    fireEvent.change(screen.getByPlaceholderText("110029"), { target: { value: "12345" } });
+    fireEvent.change(screen.getByPlaceholderText(/110029/), { target: { value: "12345" } });
     fireEvent.click(screen.getByRole("button", { name: /find nearest help/i }));
-    await waitFor(() => expect(screen.getByPlaceholderText("110029")).toHaveValue("12345"));
+    await waitFor(() => expect(screen.getByPlaceholderText(/110029/)).toHaveValue("12345"));
     expect(mocks.get).toHaveBeenCalledTimes(1);
   });
 
@@ -190,11 +207,14 @@ describe("Find Help against the facility directory", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /show trusted only/i }));
     await waitFor(() =>
-      expect(mocks.get).toHaveBeenLastCalledWith("302031", {
-        ageGroup: "0-5",
-        limit: 12,
-        verifiedOnly: true,
-      }),
+      expect(mocks.get).toHaveBeenLastCalledWith(
+        "302031",
+        expect.objectContaining({
+          ageGroup: "0-5",
+          limit: 30,
+          verifiedOnly: true,
+        }),
+      ),
     );
   });
 });

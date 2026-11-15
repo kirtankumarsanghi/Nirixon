@@ -67,7 +67,7 @@ export function Nav({ tabs, active, onTab, onCta, ctaLabel = "Start check-in", o
           >
             <Sun className="absolute left-2 size-3 text-amber sm:left-2.5 sm:size-3.5" />
             <Moon className="absolute right-2 size-3 text-sea sm:right-2.5 sm:size-3.5" />
-            <span className={cn("relative z-10 grid size-8 place-items-center rounded-full bg-ink text-paper shadow transition-transform duration-300 sm:size-9", theme === "dark" ? "translate-x-[20px] sm:translate-x-[32px]" : "translate-x-0")}>
+            <span className={cn("nrx-theme-thumb relative z-10 grid size-8 place-items-center rounded-full bg-ink text-paper shadow transition-transform duration-300 sm:size-9", theme === "dark" ? "translate-x-[20px] sm:translate-x-[32px]" : "translate-x-0")}>
               {theme === "dark" ? <Moon className="size-4" /> : <Sun className="size-4" />}
             </span>
           </button>

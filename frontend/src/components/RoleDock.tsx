@@ -28,7 +28,7 @@ export function RoleDock() {
             onClick={() => r !== role && switchRole(r)}
             aria-pressed={role === r}
             className={cn(
-              "rounded-full px-2.5 py-2 text-[12px] font-bold whitespace-nowrap transition-all duration-300 sm:px-5 sm:py-2.5 sm:text-[13px]",
+              "inline-flex min-h-[44px] items-center rounded-full px-1.5 text-[11.5px] font-bold whitespace-nowrap transition-all duration-300 sm:min-h-0 sm:px-5 sm:py-2.5 sm:text-[13px]",
               role === r ? "bg-paper text-ink shadow-[0_6px_14px_-6px_rgba(0,0,0,0.6)]" : "text-paper/65 hover:text-paper"
             )}
           >

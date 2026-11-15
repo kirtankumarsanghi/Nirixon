@@ -42,6 +42,9 @@ services:
         value: /app/backend/ml/artifacts/module_b_router
       - key: NIRIXON_REFERENCE_DB
         value: /app/backend/data/find_help/reference.sqlite
+      # Fill areas the built-in reference DB does not cover with live OSM data.
+      - key: NIRIXON_OSM_ENABLED
+        value: "1"
       - key: SESSION_REPO_BACKEND
         value: memory
       - key: RATE_LIMIT_ENABLED

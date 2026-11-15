@@ -463,6 +463,27 @@ export const facilitiesApi = {
     if (opts.verifiedOnly) q.set("verified_only", "true");
     return request<FacilitiesResponse>(`/api/facilities?${q.toString()}`);
   },
+  /** Same directory around a city / district / area name. */
+  getPlace(
+    place: string,
+    opts: {
+      ageGroup?: "0-5" | "6-12";
+      result?: "typical" | "monitor" | "refer";
+      types?: string[];
+      limit?: number;
+      verifiedOnly?: boolean;
+    } = {},
+  ): Promise<FacilitiesResponse> {
+    const q = new URLSearchParams({ place });
+    if (opts.ageGroup) q.set("age_group", opts.ageGroup);
+    if (opts.result) q.set("result", opts.result);
+    if (opts.types && opts.types.length > 0) {
+      for (const t of opts.types) q.append("type", t);
+    }
+    if (opts.limit != null) q.set("limit", String(opts.limit));
+    if (opts.verifiedOnly) q.set("verified_only", "true");
+    return request<FacilitiesResponse>(`/api/facilities?${q.toString()}`);
+  },
   /** Same directory around explicit coordinates (GPS "near me"). */
   getNear(
     coords: { lat: number; lng: number },

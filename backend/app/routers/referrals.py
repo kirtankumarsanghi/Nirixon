@@ -77,15 +77,54 @@ def _module_a_domain_scores(answers: dict[str, Any]) -> dict[str, float]:
     return {d: totals[d] / (2.0 * counts[d]) for d in totals if counts.get(d, 0) > 0}
 
 
+def _module_b_domain_scores(details: Any) -> dict[str, float]:
+    """Per-area ability in [0,1] for a Module B result (asked areas only).
+
+    Mirrors the frontend display transform (apiAdapters.moduleBTrackToZ) so a
+    Typical area lands in the "going well" band, Monitor in "keep an eye on
+    this" and Refer in "worth discussing". Display scale, not a clinical score.
+    """
+    out: dict[str, float] = {}
+    if not isinstance(details, dict):
+        return out
+    for key, d in details.items():
+        if not isinstance(d, dict) or d.get("state") == "Not asked":
+            continue
+        n = d.get("n")
+        if isinstance(n, (int, float)) and n <= 0:
+            continue
+        raw = d.get("score")
+        concern = (
+            max(0.0, min(1.0, float(raw))) if isinstance(raw, (int, float)) else None
+        )
+        state = d.get("state")
+        if state == "Typical":
+            z = 0.4 - min(1.0, (concern if concern is not None else 0.1) / 0.4) * 1.15
+        elif state == "Monitor":
+            c = concern if concern is not None else 0.5
+            z = -1.15 - max(0.0, min(1.0, (c - 0.35) / 0.35)) * 0.7
+        elif state in ("Refer", "Flag"):
+            c = concern if concern is not None else 0.8
+            z = -2.1 - max(0.0, min(1.0, (c - 0.6) / 0.4)) * 0.5
+        elif concern is not None:
+            out[key] = round(1.0 - concern, 3)
+            continue
+        else:
+            continue
+        out[key] = round(max(0.0, min(1.0, (z + 2.5) / 2.9)), 3)
+    return out
+
+
 async def _attach_latest_domain_scores(
     db: AsyncSession, children: list[ChildRecord]
 ) -> None:
-    """Attach each child's latest completed Module A per-domain scores (else {})."""
+    """Attach each child's latest completed per-domain scores (Module A or B, else {})."""
     ids = [c.id for c in children]
     if not ids:
         return
     stmt = (
         select(ScreeningSession)
+        .options(selectinload(ScreeningSession.risk_result))
         .where(
             ScreeningSession.child_record_id.in_(ids),
             ScreeningSession.status == "completed",
@@ -106,7 +145,10 @@ async def _attach_latest_domain_scores(
             )
             latest[cid] = _module_a_domain_scores(answers)
         else:
-            latest[cid] = {}
+            rr = row.risk_result
+            latest[cid] = _module_b_domain_scores(
+                getattr(rr, "domain_details", None) if rr else None
+            )
     for child in children:
         setattr(child, "domain_scores", latest.get(child.id, {}))
 

@@ -2,7 +2,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AppProvider } from "../store";
 import { Training } from "../views/Training";
+import { ParentTraining } from "../views/ParentTraining";
 import { TRAINING_QUIZ } from "../lib/trainingContent";
+import { PARENT_QUIZ } from "../lib/roleTrainingContent";
 
 beforeEach(() => {
   (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = class {
@@ -58,3 +60,27 @@ describe("Frontline training", () => {
     expect(screen.getAllByText(/100%/).length).toBeGreaterThan(0);
   });
 });
+
+describe("Parent learn view", () => {
+  it("switches age stages, toggles milestones, and runs the family quiz", async () => {
+    render(
+      <AppProvider>
+        <ParentTraining />
+      </AppProvider>,
+    );
+    expect(screen.getByRole("button", { name: /Guides/i })).toHaveAttribute("aria-pressed", "true");
+    const schoolBtn = screen.getByRole("button", { name: /School age/i });
+    fireEvent.click(schoolBtn);
+    expect(schoolBtn).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByText(/Ten minutes of reading together/i)).toBeInTheDocument();
+
+    const milestoneBtn = screen.getByRole("button", { name: /Enjoys friends and school most days/i });
+    fireEvent.click(milestoneBtn);
+    expect(milestoneBtn).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Quick quiz$/i }));
+    expect(await screen.findByText(PARENT_QUIZ[0].question)).toBeInTheDocument();
+    expect(screen.getByText(/What every family should remember/i)).toBeInTheDocument();
+  });
+});
+

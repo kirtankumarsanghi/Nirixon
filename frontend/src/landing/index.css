@@ -188,6 +188,8 @@ body {
   transition: transform .3s cubic-bezier(.22,1,.36,1), background .3s ease, box-shadow .3s ease;
 }
 .demo-btn:hover { transform: translateY(-1px); background: #3b2d1d; box-shadow: 0 18px 34px -16px rgba(29,20,9,.7); }
+/* The short label only replaces the full one on the narrowest phones. */
+.demo-label-short { display: none; }
 .demo-arrow {
   display: inline-flex; align-items: center; justify-content: center;
   width: 34px; height: 34px; border-radius: 50%; flex: none;
@@ -475,6 +477,11 @@ body:not(.intro-ready) .module-content .fact { opacity: 0; }
 @media (max-width: 640px) {
   .site-header { left: 10px; right: 10px; top: 10px; min-height: 58px; padding: 7px 8px 7px 10px; gap: 10px; }
   .site-header.is-scrolled { top: 8px; min-height: 56px; }
+  /* Phones: logo, theme switch, primary action and menu have to share one row.
+     `auto 1fr` sized the logo column from the fixed 190px min track and pushed the
+     actions over it, so size every column from its content instead. */
+  .site-header { grid-template-columns: auto 1fr auto; }
+  .header-actions { min-width: 0; }
   .logo-wordmark { font-size: 19px !important; }
   .site-header .logo-wordmark { display: none !important; }
   .logo-tagline { display: none !important; }
@@ -482,6 +489,7 @@ body:not(.intro-ready) .module-content .fact { opacity: 0; }
   .floating-logo.is-docked { left: 20px; top: 21px; width: 36px; height: 36px; }
   /* Keep the primary action visible on phones; the app opens here. */
   .demo-btn { display: inline-flex; height: 40px; padding: 3px 3px 3px 12px; font-size: 12px; gap: 6px; }
+  .demo-label-short { display: none; }
   .demo-arrow { width: 30px; height: 30px; }
   .menu-toggle { padding: 0 12px; }
   .menu-toggle span { display: none; }
@@ -500,6 +508,21 @@ body:not(.intro-ready) .module-content .fact { opacity: 0; }
   .portal-heading strong { font-size: 16px; }
   .menu-btn { height: 38px; padding: 0 16px; }
   @keyframes title-rise { from { opacity: 0; filter: blur(12px); transform: translate(-6px, 42px); } to { opacity: 1; filter: blur(0); transform: translate(-6px, 0); } }
+}
+@media (max-width: 400px) {
+  /* Phones below ~400px: shrink the theme switch so the logo, primary action
+     and menu keep three clear, non-overlapping targets. */
+  .theme-toggle { width: 52px; padding: 0 5px; }
+  .theme-thumb { width: 24px; height: 24px; }
+  .theme-thumb.is-dark { transform: translateX(20px); }
+  .theme-icon { width: 13px; height: 13px; }
+}
+@media (max-width: 359px) {
+  /* Below the 360px supported minimum the full "Start check-in" label no longer
+     fits beside the logo and menu; fall back to the short label. */
+  .demo-btn { gap: 5px; padding-left: 11px; }
+  .demo-label-full { display: none; }
+  .demo-label-short { display: inline; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }

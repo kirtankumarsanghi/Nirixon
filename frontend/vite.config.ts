@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
 // Vitest types are ambient via /// reference; keeps tsc -b happy across vite versions.
@@ -12,7 +13,7 @@ const pkg = JSON.parse(
   readFileSync(resolve(process.cwd(), "package.json"), "utf8"),
 ) as { version: string };
 
-export default defineConfig(({ command, isPreview }) => {
+export default defineConfig(({ command, isPreview, mode }) => {
   // A shell-wide NODE_ENV=production otherwise makes `vite dev` behave like a
   // production build: DEV=false, no Fast Refresh, and react/jsx-dev-runtime
   // resolves to the production stub whose jsxDEV is undefined — which crashes
@@ -23,6 +24,12 @@ export default defineConfig(({ command, isPreview }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    // Sandboxes can mount the project read-only; Vitest writes its transform
+    // cache during startup, so give it an OS temp directory instead.
+    cacheDir:
+      mode === "test" || process.env.VITEST
+        ? resolve(tmpdir(), "nirixon-vite-cache")
+        : "node_modules/.vite",
     define: {
       __APP_VERSION__: JSON.stringify(pkg.version),
     },

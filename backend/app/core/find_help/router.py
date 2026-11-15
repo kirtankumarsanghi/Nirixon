@@ -18,9 +18,11 @@ from .service import (
     AGE_GROUPS,
     FACILITY_TYPES,
     RESULTS,
+    attach_osm_fallback,
     connect_readonly,
     find_facilities,
     find_facilities_near,
+    find_facilities_place,
 )
 
 router = APIRouter(prefix="/api/facilities", tags=["find-help"])
@@ -75,11 +77,19 @@ def facilities(
             description="Return only government/programme or human-verified listings (drops mapped-only entries)"
         ),
     ] = False,
+    place: Annotated[
+        str | None,
+        Query(
+            min_length=3,
+            max_length=60,
+            description="City / district / state name (used when no pin or lat/lng)",
+        ),
+    ] = None,
 ):
     if (lat is None) != (lng is None):
         raise HTTPException(422, "Provide both lat and lng, or a pin.")
-    if pin is None and lat is None:
-        raise HTTPException(422, "Provide a pin, or lat and lng.")
+    if pin is None and lat is None and not place:
+        raise HTTPException(422, "Provide a pin, lat and lng, or a place name.")
     if type:
         bad = [t for t in type if t not in FACILITY_TYPES]
         if bad:
@@ -98,11 +108,36 @@ def facilities(
     conn = connect_readonly(path)
     try:
         if pin is not None:
-            return find_facilities(
+            res = find_facilities(
                 conn, pin, type, limit, age_group, result, verified_only=verified_only
             )
-        return find_facilities_near(
-            conn, lat, lng, type, limit, age_group, result, verified_only=verified_only
+        elif lat is None:
+            res = find_facilities_place(
+                conn,
+                place or "",
+                type,
+                limit,
+                age_group,
+                result,
+                verified_only=verified_only,
+            )
+        else:
+            res = find_facilities_near(
+                conn,
+                lat,
+                lng,
+                type,
+                limit,
+                age_group,
+                result,
+                verified_only=verified_only,
+            )
+        return attach_osm_fallback(
+            res,
+            limit,
+            age_group,
+            type,
+            verified_only=verified_only,
         )
     finally:
         conn.close()

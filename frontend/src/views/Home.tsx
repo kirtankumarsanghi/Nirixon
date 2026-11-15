@@ -115,7 +115,7 @@ export function Home() {
           </div>
 
           <div>
-            <Radar scores={latest.scores} prev={showPrev ? prevComparable : undefined} irt={latest.irt} selected={active} onSelect={setSel} tone={meta.hexLight} />
+            <Radar scores={latest.scores} prev={showPrev ? prevComparable : undefined} selected={active} onSelect={setSel} tone={meta.hexLight} />
             <div className="mt-2 flex flex-wrap items-center justify-center gap-5 font-mono text-[10.5px] tracking-[0.16em] text-paper/60 uppercase">
               <span className="flex items-center gap-2">
                 <span className="h-0.5 w-6 rounded-full" style={{ background: meta.hexLight }} /> {tr("This check-in")}
@@ -155,7 +155,7 @@ export function Home() {
               >
                 <span className="absolute top-0 left-0 h-1.5 w-full" style={{ background: s.hex }} />
                 <p className={cn("font-mono text-[10px] tracking-[0.2em] uppercase", on ? "text-paper/60" : "text-muted")}>{DOMAINS[k]?.plain ?? k}</p>
-                <p className="mt-2 font-display text-[26px] leading-none uppercase">{DOMAINS[k]?.label ?? k}</p>
+                <p className="mt-2 font-display text-[clamp(21px,6.2vw,26px)] leading-none uppercase break-words">{DOMAINS[k]?.label ?? k}</p>
                 <p className="mt-5 flex items-center justify-between text-[12px] font-semibold">
                   <span style={{ color: on ? "#fff4dc" : s.ink }}>{s.label}</span>
                   <span className="font-mono">{latest.scores[k] > 0 ? "+" : ""}{latest.scores[k].toFixed(1)}</span>
@@ -168,7 +168,7 @@ export function Home() {
         <div key={active} className="nrx-rise mt-4 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="rounded-[32px] border border-line-2 bg-card p-7 sm:p-9">
             <div className="flex flex-wrap items-center gap-3">
-              <Chip tone={st.level === 0 ? "moss" : st.level === 1 ? "amber" : "brick"}>{st.label}</Chip>
+              <Chip tone={st.tone}>{st.label}</Chip>
               {delta !== null && (
                 <span className={cn("inline-flex items-center gap-1 font-mono text-[12px] font-semibold", delta >= 0 ? "text-moss" : "text-brick")}>
                   {delta >= 0 ? <ArrowUpRight className="size-4" /> : <ArrowDownRight className="size-4" />}

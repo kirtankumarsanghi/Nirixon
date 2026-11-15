@@ -76,10 +76,10 @@ export function Evidence() {
     ? `Of ${ROW_TOTAL[hot[0]]} true ${LABELS[hot[0]]} cases, ${MATRIX[hot[0]][hot[1]]} (${share(MATRIX[hot[0]][hot[1]], ROW_TOTAL[hot[0]]).toFixed(1)}%) were classified ${LABELS[hot[1]]}.`
     : `${LABELS.map((l, i) => `${l}: ${MATRIX[i]?.[i] ?? 0}/${ROW_TOTAL[i] ?? 0}`).join(" · ")}. Hover any cell to inspect clinical classification flow.`;
 
-  const classTone: Record<string, { text: string; bg: string; dot: string }> = {
-    Typical: { text: "text-moss", bg: "bg-moss/10", dot: "bg-moss" },
-    Monitor: { text: "text-amber", bg: "bg-amber/10", dot: "bg-amber" },
-    Refer: { text: "text-rust", bg: "bg-rust/10", dot: "bg-rust" },
+  const classTone: Record<string, { text: string; tone: "moss" | "amber" | "brick" }> = {
+    Typical: { text: "text-moss", tone: "moss" },
+    Monitor: { text: "text-amber", tone: "amber" },
+    Refer: { text: "text-rust", tone: "brick" },
   };
 
   return (
@@ -395,7 +395,7 @@ export function Evidence() {
               </div>
 
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full text-left text-[13px]">
+                <table className="w-full min-w-[560px] text-left text-[13px]">
                   <thead>
                     <tr className="border-b border-line font-mono text-[10.5px] text-muted uppercase">
                       <th className="pb-3 font-semibold">{tr("Developmental Tier")}</th>
@@ -409,14 +409,11 @@ export function Evidence() {
                     {LABELS.map((label) => {
                       const m = ma.class_metrics?.[label];
                       if (!m) return null;
-                      const tone = classTone[label] ?? { text: "text-ink", bg: "bg-sand", dot: "bg-ink" };
+                      const tone = classTone[label] ?? { text: "text-ink", tone: "sand" as const };
                       return (
                         <tr key={label} className="border-b border-line/60 last:border-0 hover:bg-white/40">
                           <td className="py-3.5 pr-3 font-semibold">
-                            <span className={cn("inline-flex items-center gap-2 rounded-full px-3 py-1 text-[12.5px]", tone.bg, tone.text)}>
-                              <span className={cn("size-2 rounded-full", tone.dot)} />
-                              {tr(label)}
-                            </span>
+                            <Chip tone={tone.tone}>{tr(label)}</Chip>
                           </td>
                           <td className="py-3.5 text-right font-mono text-[13.5px]">{(m.precision * 100).toFixed(1)}%</td>
                           <td className="py-3.5 text-right font-mono text-[13.5px]">{(m.recall * 100).toFixed(1)}%</td>
@@ -840,13 +837,13 @@ export function Evidence() {
                   <ShieldCheck className="size-5 text-peach" />
                   {tr("Why a dual-engine architecture is clinically mandatory")}
                 </p>
-                <div className="flex items-center gap-2">
-                  <span className="rounded-full bg-brick/20 px-3 py-1 font-mono text-[11px] text-brick">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Chip tone="brick">
                     {tr("ML-only crisis recall: {pct}%", { pct: (mb.ml_only_safety_recall * 100).toFixed(1) })}
-                  </span>
-                  <span className="rounded-full bg-moss/20 px-3 py-1 font-mono text-[11px] text-[#8fbf5a]">
+                  </Chip>
+                  <Chip tone="moss">
                     {tr("Hybrid architecture: 100%")}
-                  </span>
+                  </Chip>
                 </div>
               </div>
 

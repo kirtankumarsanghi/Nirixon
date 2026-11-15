@@ -14,9 +14,6 @@ const initials = (name: string) =>
     .map((part) => part[0]?.toUpperCase())
     .join("") || "—";
 
-const statusTone = (level: 0 | 1 | 2): "moss" | "amber" | "brick" =>
-  level === 0 ? "moss" : level === 1 ? "amber" : "brick";
-
 export function ClinicalReview() {
   const { role, checkIns, go, login, setWhatIfSeed } = useApp();
   const tr = useT();
@@ -275,20 +272,42 @@ export function ClinicalReview() {
           {domainKeys(latest.scores).map((key) => {
             const status = domainStatus(latest.scores[key]);
             const score = latest.scores[key];
+            const pct = Math.max(0, Math.min(100, ((score + 3) / 4) * 100));
             return (
               <div
                 key={key}
-                className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4 transition-colors last:border-0 hover:bg-card-2/60 sm:px-7"
+                className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-line px-5 py-4 transition-colors last:border-0 hover:bg-card-2/60 sm:px-7 md:grid-cols-[auto_minmax(0,1.1fr)_minmax(140px,1fr)_168px_64px]"
               >
-                <span className="size-3 shrink-0 rounded-[4px]" style={{ background: status.hex }} />
-                <span className="w-[150px] shrink-0 font-display text-[18px] leading-tight uppercase sm:w-[240px] sm:text-[22px]">
-                  {DOMAINS[key].label}
+                <span className="size-3 shrink-0 rounded-[4px] md:col-start-1 md:row-start-1" style={{ background: status.hex }} aria-hidden="true" />
+                <span className="min-w-0 md:col-start-2 md:row-start-1">
+                  <span className="block truncate font-display text-[18px] leading-tight uppercase sm:text-[22px]">
+                    {DOMAINS[key].label}
+                  </span>
+                  <span className="hidden truncate text-[11.5px] text-muted md:block">{DOMAINS[key].plain}</span>
                 </span>
-                <span className="hidden flex-1 truncate text-[11.5px] text-muted md:block">{DOMAINS[key].plain}</span>
-                <Chip tone={statusTone(status.level)}>{status.label}</Chip>
-                <span className="ml-auto w-14 text-right font-mono text-[13px] font-semibold" style={{ color: status.ink }}>
-                  {score > 0 ? "+" : ""}
-                  {score.toFixed(1)}
+                <div className="flex items-center justify-end gap-2 md:contents">
+                  <span className="md:col-start-4 md:row-start-1 md:justify-self-end">
+                    <Chip tone={status.tone}>{status.label}</Chip>
+                  </span>
+                  <span
+                    className="w-12 text-right font-mono text-[13px] font-semibold tabular-nums md:col-start-5 md:row-start-1 md:w-auto"
+                    style={{ color: status.ink }}
+                  >
+                    {score > 0 ? "+" : ""}
+                    {score.toFixed(1)}
+                  </span>
+                </div>
+                <span
+                  className="relative col-span-3 h-2 rounded-full bg-sand md:col-span-1 md:col-start-3 md:row-start-1"
+                  role="img"
+                  aria-label={`${score.toFixed(1)} SD`}
+                >
+                  <span className="absolute inset-y-0 w-px bg-ink/30" style={{ left: "25%" }} title="-2.0" />
+                  <span className="absolute inset-y-0 w-px bg-ink/30" style={{ left: "50%" }} title="-1.0" />
+                  <span
+                    className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card"
+                    style={{ left: `${pct}%`, background: status.hex }}
+                  />
                 </span>
               </div>
             );

@@ -79,6 +79,29 @@ body {
   border-color: rgba(255, 255, 255, 0.7);
   background: linear-gradient(90deg, rgba(253, 229, 186, 0.95), rgba(255, 246, 227, 0.95), rgba(255, 246, 227, 0.95));
 }
+
+/* Below the 360px supported minimum the logo, theme switch, primary CTA and menu
+   no longer fit on one row. Trim the switch and CTA padding so nothing clips. */
+@media (max-width: 359px) {
+  .nrx-nav-shell .nrx-theme-toggle {
+    width: 52px;
+    height: 40px;
+    padding: 3px;
+  }
+  .nrx-nav-shell .nrx-theme-thumb {
+    width: 28px;
+    height: 28px;
+  }
+  .nrx-nav-shell .nrx-theme-thumb.translate-x-\[20px\] {
+    --tw-translate-x: 16px;
+  }
+  .nrx-nav-shell > div:last-child {
+    gap: 6px;
+  }
+  .nrx-nav-shell .nrx-menu-button {
+    padding-inline: 9px;
+  }
+}
 .nrx-nav-tabs,
 .nrx-menu-button,
 .nrx-theme-toggle {
@@ -216,6 +239,12 @@ button {
 :focus-visible {
   outline: 2px solid var(--color-sea);
   outline-offset: 3px;
+}
+
+/* The dark bands use a dark sea token in the light theme; switch the ring to
+   peach so keyboard focus stays visible on night surfaces. */
+.bg-night :focus-visible {
+  outline-color: var(--color-peach);
 }
 
 /* ---------- type helpers ---------- */

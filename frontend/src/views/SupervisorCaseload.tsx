@@ -223,9 +223,9 @@ export function SupervisorCaseload() {
             </>
           }
           tiles={[
-            { label: "Overdue follow-ups", value: String(totals.overdue), helper: "home visits past due", color: "#ee6a4f", icon: <ShieldAlert className="size-4" /> },
+            { label: "Overdue follow-ups", value: String(totals.overdue), helper: "home visits past due", color: STATUS_META.overdue.hex, icon: <ShieldAlert className="size-4" /> },
             { label: "Open referrals", value: String(totals.openReferrals), helper: "created, sent or seen", color: "#e0a526", icon: <Clock3 className="size-4" /> },
-            { label: "Stuck > 3 days", value: String(stuckReferrals.length), helper: "need a chase call", color: "#c79ad0", icon: <AlertTriangle className="size-4" /> },
+            { label: "Stuck > 3 days", value: String(stuckReferrals.length), helper: "need a chase call", color: STATUS_META.refer.hex, icon: <AlertTriangle className="size-4" /> },
             {
               label: "Referral → seen",
               value: medians?.median_referral_to_seen_days != null ? `${medians.median_referral_to_seen_days}d` : "—",
@@ -283,7 +283,7 @@ export function SupervisorCaseload() {
                             </span>
                           </div>
                         </td>
-                        <td className={cn("px-4 py-4 text-right font-mono text-[13px] font-semibold", row.overdue ? "text-brick" : "text-muted")}>
+                        <td className={cn("px-4 py-4 text-right font-mono text-[13px] font-semibold", row.overdue ? "text-lilac" : "text-muted")}>
                           {row.overdue}
                         </td>
                         <td className={cn("px-6 py-4 text-right font-mono text-[13px] font-semibold sm:px-8", row.openReferrals ? "text-amber" : "text-muted")}>
@@ -417,7 +417,7 @@ export function SupervisorCaseload() {
               <SectionCard
                 eyebrow="Overdue visits"
                 title="Families past their home-visit date."
-                action={<Chip tone={overdueChildren.length ? "brick" : "moss"}>{totals.overdue} overdue</Chip>}
+                action={<Chip tone={overdueChildren.length ? "lilac" : "moss"}>{totals.overdue} overdue</Chip>}
                 className="flex h-full flex-col"
               >
                 {overdueChildren.length === 0 ? (
@@ -438,7 +438,7 @@ export function SupervisorCaseload() {
                               {c.lastVisitDays == null ? "never visited" : `${c.lastVisitDays}d since last visit`}
                             </span>
                           </span>
-                          <ShieldAlert className="size-4 shrink-0 text-brick" />
+                          <ShieldAlert className="size-4 shrink-0 text-lilac" />
                         </button>
                       </li>
                     ))}
