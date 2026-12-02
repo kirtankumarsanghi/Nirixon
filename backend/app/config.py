@@ -16,6 +16,45 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 _BACKEND_ROOT = Path(__file__).resolve().parents[1]
 _REPO_ROOT = _BACKEND_ROOT.parent
 
+_ASYNCPG_ALLOWED_QUERY_KEYS = frozenset(
+    {
+        "ssl",
+        "prepared_statement_cache_size",
+        "target_session_attrs",
+        "krbsrvname",
+        "gsslib",
+        "passfile",
+        "service",
+        "servicefile",
+    }
+)
+
+
+def _has_pg_root_cert() -> bool:
+    import os
+
+    env_cert = os.getenv("PGSSLROOTCERT")
+    if env_cert and Path(env_cert).is_file():
+        return True
+    try:
+        return (Path.home() / ".postgresql" / "root.crt").is_file()
+    except RuntimeError:
+        return False
+
+
+def _normalize_asyncpg_ssl(raw: str) -> str:
+    val = raw.strip().strip('"').strip("'").lower().replace("_", "-")
+    if val in {"disable", "disabled", "false", "0", "no", "off"}:
+        return "disable"
+    if val == "allow":
+        return "allow"
+    if val in {"prefer", "preferred", ""}:
+        return "prefer"
+    if val in {"verify-ca", "verify-full"}:
+        return val if _has_pg_root_cert() else "require"
+    # Covers "require", "required", "no-verify", "true", "1", "yes", "on", etc.
+    return "require"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -136,42 +175,75 @@ class Settings(BaseSettings):
     def _normalize_database_url(cls, value: object) -> object:
         """Accept the URL shapes managed hosts hand out.
 
-        Render/Railway/Neon/Supabase give `postgres://` or `postgresql://`, and
-        external URLs append `?sslmode=...` (and sometimes `channel_binding`).
-        SQLAlchemy's async engine needs the asyncpg driver, and asyncpg calls
-        the switch `ssl` rather than `sslmode` and does not accept
-        `channel_binding`.
+        Render/Railway/Neon/Supabase/Aiven give `postgres://` or `postgresql://`,
+        and append libpq/pooler switches like `?sslmode=...`, `channel_binding`,
+        or `pgbouncer=true`. SQLAlchemy's asyncpg dialect forwards URL query
+        parameters as raw strings to `asyncpg.connect()`, which only accepts its
+        own kwargs and strict `SSLMode` names (`disable`, `allow`, `prefer`,
+        `require`, `verify-ca`, `verify-full`).
         """
         if not isinstance(value, str):
             return value
         url = value.strip()
-        if url.startswith("postgres://"):
-            url = "postgresql+asyncpg://" + url[len("postgres://") :]
-        elif url.startswith("postgresql://"):
-            url = "postgresql+asyncpg://" + url[len("postgresql://") :]
+        if (url.startswith('"') and url.endswith('"')) or (
+            url.startswith("'") and url.endswith("'")
+        ):
+            url = url[1:-1].strip()
 
-        if url.startswith("postgresql+asyncpg://") and "?" in url:
+        for prefix in (
+            "postgres://",
+            "postgresql://",
+            "postgresql+psycopg2://",
+            "postgresql+psycopg://",
+        ):
+            if url.startswith(prefix):
+                url = "postgresql+asyncpg://" + url[len(prefix) :]
+                break
+
+        if url.startswith("postgresql+asyncpg://"):
+            import os
             from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
             parts = urlsplit(url)
             raw_params = parse_qsl(parts.query, keep_blank_values=True)
-            has_ssl = any(k.lower() == "ssl" for k, _ in raw_params)
+
+            ssl_val: str | None = None
+            has_stmt_cache = False
+            needs_pgbouncer_disable_cache = False
             filtered: list[tuple[str, str]] = []
+
             for k, v in raw_params:
-                lower = k.lower()
-                if lower == "sslmode":
-                    if not has_ssl:
-                        filtered.append(("ssl", v))
-                        has_ssl = True
-                elif lower == "channel_binding":
-                    continue
-                else:
-                    filtered.append((k, v))
+                lower = k.strip().lower()
+                clean_v = v.strip().strip('"').strip("'")
+                if lower == "ssl":
+                    ssl_val = _normalize_asyncpg_ssl(clean_v)
+                elif lower == "sslmode":
+                    if ssl_val is None:
+                        ssl_val = _normalize_asyncpg_ssl(clean_v)
+                elif lower == "pgbouncer":
+                    if clean_v.lower() in {"true", "1", "yes", "on"}:
+                        needs_pgbouncer_disable_cache = True
+                elif lower in _ASYNCPG_ALLOWED_QUERY_KEYS:
+                    if lower == "prepared_statement_cache_size":
+                        has_stmt_cache = True
+                    filtered.append((lower, clean_v))
+
+            if ssl_val is None:
+                env_ssl = os.getenv("PGSSLMODE")
+                if env_ssl is not None:
+                    ssl_val = _normalize_asyncpg_ssl(env_ssl)
+
+            if ssl_val is not None:
+                filtered.insert(0, ("ssl", ssl_val))
+            if needs_pgbouncer_disable_cache and not has_stmt_cache:
+                filtered.append(("prepared_statement_cache_size", "0"))
+
+            path = parts.path.rstrip('"').rstrip("'")
             url = urlunsplit(
                 (
                     parts.scheme,
                     parts.netloc,
-                    parts.path,
+                    path,
                     urlencode(filtered),
                     parts.fragment,
                 )

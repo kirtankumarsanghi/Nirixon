@@ -27,7 +27,11 @@ AsyncSessionLocal: async_sessionmaker[AsyncSession] | None = None
 
 def _make_engine(url: str | None = None) -> AsyncEngine:
     settings = get_settings()
-    db_url = url or settings.database_url
+    db_url = (
+        str(settings._normalize_database_url(url))
+        if url is not None
+        else settings.database_url
+    )
     connect_args = {}
     if db_url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
