@@ -38,6 +38,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         auth = request.headers.get("authorization", "")
         if auth:
             return f"auth:{auth[-24:]}"
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            client = forwarded.split(",")[0].strip()
+            if client:
+                return f"ip:{client}"
         client = request.client.host if request.client else "unknown"
         return f"ip:{client}"
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, ArrowUp, ArrowUpRight, Eye, EyeOff, Info, Loader2, Lock, Mail } from "lucide-react";
 import { MenuOverlay, Nav } from "../components/Nav";
 import { ServerSettings, ServerSettingsButton } from "../components/ServerSettings";
-import { getApiBase, getSavedApiBase, isApiUnavailable } from "../api/client";
+import { getApiBase, isApiUnavailable } from "../api/client";
 import { isNativeApp } from "../lib/native";
 import { LogoMark, Wordmark } from "../components/Brand";
 import { Photo } from "../components/Photo";
@@ -65,7 +65,8 @@ export function Login() {
   useEffect(() => {
     const base = getApiBase();
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 5000);
+    // Allow up to 45s so Render free-tier cold starts do not falsely report down.
+    const timer = window.setTimeout(() => controller.abort(), 45000);
     setApiState("checking");
     fetch(`${base}/api/health`, { signal: controller.signal })
       .then(async (res) => {
@@ -163,17 +164,16 @@ export function Login() {
   };
 
   const ready = email.length > 0 && pw.length > 0;
-  // The packaged app has no same-origin proxy. On first run, open the server
-  // dialog so the phone is not left pointing at 127.0.0.1 by mistake.
-  const needsServer =
-    isNativeApp() &&
-    !getSavedApiBase() &&
-    !(import.meta.env.VITE_API_BASE_URL ?? "").trim();
+  // Native builds now default to the hosted HTTPS API; only prompt if no API
+  // base is resolved or a custom plain-HTTP LAN server is unreachable.
+  const needsServer = isNativeApp() && !getApiBase();
 
-  // Never leave the user staring at "unreachable" with no path forward: if the
-  // API cannot be reached, open the address dialog automatically.
   useEffect(() => {
-    if (needsServer || apiState === "down") setServerOpen(true);
+    const currentBase = getApiBase();
+    const isLocalHttp = /^http:\/\//i.test(currentBase);
+    if (needsServer || (apiState === "down" && isLocalHttp)) {
+      setServerOpen(true);
+    }
   }, [needsServer, apiState]);
 
   const apiLabel =

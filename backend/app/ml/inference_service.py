@@ -30,12 +30,14 @@ from __future__ import annotations
 import json
 import logging
 import pickle
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
+from sklearn.exceptions import InconsistentVersionWarning
 
 logger = logging.getLogger(__name__)
 
@@ -147,14 +149,16 @@ class InferenceService:
             raise FileNotFoundError(msg)
 
         try:
-            with open(directory / "model.pkl", "rb") as f:
-                self.model = pickle.load(f)
-            with open(directory / "preprocessor.pkl", "rb") as f:
-                self.preprocessor = pickle.load(f)
-            with open(directory / "feature_columns.pkl", "rb") as f:
-                self.feature_columns = list(pickle.load(f))
-            with open(directory / "shap_explainer.pkl", "rb") as f:
-                self.shap_explainer = pickle.load(f)
+            with warnings.catch_warnings():
+                warnings.filterwarnings("ignore", category=InconsistentVersionWarning)
+                with open(directory / "model.pkl", "rb") as f:
+                    self.model = pickle.load(f)
+                with open(directory / "preprocessor.pkl", "rb") as f:
+                    self.preprocessor = pickle.load(f)
+                with open(directory / "feature_columns.pkl", "rb") as f:
+                    self.feature_columns = list(pickle.load(f))
+                with open(directory / "shap_explainer.pkl", "rb") as f:
+                    self.shap_explainer = pickle.load(f)
         except Exception as exc:
             self._clear()
             self.load_error = f"model not trained — run train.py ({exc})"
@@ -226,8 +230,10 @@ class InferenceService:
             raise FileNotFoundError(
                 f"Model pkl not found: {pkl_path}. Re-run train.py to generate it."
             )
-        with open(pkl_path, "rb") as f:
-            return pickle.load(f)
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", category=InconsistentVersionWarning)
+            with open(pkl_path, "rb") as f:
+                return pickle.load(f)
 
     def validate_feature_vector(self, features: dict[str, Any]) -> pd.DataFrame:
         """

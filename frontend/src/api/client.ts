@@ -69,7 +69,9 @@ const envBase = (import.meta.env.VITE_API_BASE_URL ?? "").trim().replace(/\/+$/,
 // A mobile-only default keeps the web build same-origin while letting a native
 // build target a LAN/production API without changing every environment file.
 const envMobileBase = (import.meta.env.VITE_MOBILE_API_BASE_URL ?? "").trim().replace(/\/+$/, "");
+export const DEFAULT_CLOUD_API_BASE = "https://nirixon.onrender.com";
 const API_BASE_KEY = "nirixon_api_base";
+const CLOUD_MIGRATED_KEY = "nirixon_cloud_migrated_v1";
 
 function normalizeBase(value: string | null | undefined): string {
   return (value ?? "").trim().replace(/\/+$/, "");
@@ -85,14 +87,22 @@ function nativeShell(): boolean {
 
 function defaultApiBase(): string {
   if (envBase) return envBase.replace("://localhost:", "://127.0.0.1:");
-  if (envMobileBase) return envMobileBase;
-  // Native builds have no dev-server proxy. 10.0.2.2 is the host machine from
-  // the Android emulator; a physical phone uses the first-run server dialog.
-  return nativeShell() ? "http://10.0.2.2:8000" : "";
+  // Native builds have no dev-server proxy — use the hosted HTTPS API by default
+  // so phones work on mobile data or any Wi-Fi without needing the same LAN IP.
+  if (nativeShell()) return envMobileBase || DEFAULT_CLOUD_API_BASE;
+  return "";
 }
 
 function storedApiBase(): string {
   try {
+    if (nativeShell() && !localStorage.getItem(CLOUD_MIGRATED_KEY)) {
+      localStorage.setItem(CLOUD_MIGRATED_KEY, "1");
+      const existing = normalizeBase(localStorage.getItem(API_BASE_KEY));
+      if (existing.startsWith("http://")) {
+        localStorage.removeItem(API_BASE_KEY);
+        return "";
+      }
+    }
     return normalizeBase(localStorage.getItem(API_BASE_KEY));
   } catch {
     return "";

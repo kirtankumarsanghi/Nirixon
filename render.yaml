@@ -31,7 +31,7 @@ services:
       - key: SEED_USER_EMAIL
         value: parent@example.com
       - key: SEED_USER_PASSWORD
-        sync: false
+        value: changeme
       - key: ML_ARTIFACTS_DIR
         value: /app/backend/ml/artifacts
       - key: ML_ARTIFACTS_DIR_B
@@ -56,7 +56,7 @@ services:
       - key: NOTIFICATION_WORKER_ENABLED
         value: "false"
       - key: PUBLIC_APP_URL
-        value: https://nirixon-api.onrender.com
+        value: https://nirixon.onrender.com
       # The API itself is served over HTTPS; native WebView origins are added
       # automatically in app/main.py, these are for web clients.
       - key: CORS_ORIGINS

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Info, Loader2, X } from "lucide-react";
-import { getApiBase, getSavedApiBase, setApiBase, setAuthToken } from "../api/client";
+import { DEFAULT_CLOUD_API_BASE, getApiBase, getSavedApiBase, setApiBase, setAuthToken } from "../api/client";
 import { Localize } from "../lib/localize";
 import { Btn } from "./ui";
 import { cn } from "../utils/cn";
@@ -79,7 +79,8 @@ export function ServerSettings({ open, onClose }: { open: boolean; onClose: () =
     setTesting(true);
     setTest(null);
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 6000);
+    // Allow up to 45s for hosted free-tier cold starts.
+    const timer = window.setTimeout(() => controller.abort(), 45000);
     try {
       // Same-origin builds go through the Vite/nginx proxy, which forwards /api.
       const target = base ? `${base}/api/health` : "/api/health";
@@ -135,8 +136,8 @@ export function ServerSettings({ open, onClose }: { open: boolean; onClose: () =
         </div>
 
         <p className="mt-4 text-[13px] leading-relaxed text-ink-2">
-          The address of the computer or server running the Nirixon API. This phone must be on a network that can reach it.
-          Leave empty to use the default built into the app.
+          By default, the app connects to the cloud Nirixon API over any Wi-Fi or mobile network.
+          Override this only if you want to point at a custom or local development server.
         </p>
 
         <label className="mt-5 block">
@@ -149,7 +150,7 @@ export function ServerSettings({ open, onClose }: { open: boolean; onClose: () =
               setError(null);
               setTest(null);
             }}
-            placeholder="http://192.168.1.20:8000"
+            placeholder={DEFAULT_CLOUD_API_BASE}
             inputMode="url"
             autoCapitalize="off"
             autoCorrect="off"
@@ -200,7 +201,7 @@ export function ServerSettings({ open, onClose }: { open: boolean; onClose: () =
           </Btn>
         </div>
         <p className="mt-4 text-[11.5px] leading-relaxed text-muted">
-          If the app cannot connect after switching Wi-Fi, set this to the computer's new address and test it here first.
+          Tap &ldquo;Use default&rdquo; anytime to switch back to {DEFAULT_CLOUD_API_BASE} (cloud, works on any network).
         </p>
       </form>
     </div>

@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select, text
 
-from app.auth import hash_password
+from app.auth import hash_password, verify_password
 from app.config import get_settings
 from app.core.find_help.router import router as find_help_router
 from app.db.models import User, Worker
@@ -53,20 +53,44 @@ async def _seed_user() -> None:
     settings = get_settings()
     factory = get_session_factory()
     async with factory() as session:
-        result = await session.execute(
-            select(User).where(User.email == settings.seed_user_email)
+        # Built-in demo parent account used by Quick Fill / signInAs("parent")
+        res_demo_parent = await session.execute(
+            select(User).where(User.email == "parent@example.com")
         )
-        existing = result.scalar_one_or_none()
-        if existing is None:
+        demo_parent = res_demo_parent.scalar_one_or_none()
+        if demo_parent is None:
             session.add(
                 User(
-                    email=settings.seed_user_email,
-                    hashed_password=hash_password(settings.seed_user_password),
+                    email="parent@example.com",
+                    hashed_password=hash_password("changeme"),
                     role="parent",
                 )
             )
             await session.commit()
-            logger.info("Seeded parent user %s", settings.seed_user_email)
+            logger.info("Seeded parent user parent@example.com")
+        elif not verify_password("changeme", demo_parent.hashed_password):
+            demo_parent.hashed_password = hash_password("changeme")
+            await session.commit()
+            logger.info("Synchronized demo password for parent@example.com")
+
+        # Optional custom seed parent user when SEED_USER_EMAIL != parent@example.com
+        seed_email = settings.seed_user_email.strip()
+        seed_pw = settings.seed_user_password.strip() or "changeme"
+        if seed_email and seed_email.lower() != "parent@example.com":
+            result = await session.execute(
+                select(User).where(User.email == seed_email)
+            )
+            existing = result.scalar_one_or_none()
+            if existing is None:
+                session.add(
+                    User(
+                        email=seed_email,
+                        hashed_password=hash_password(seed_pw),
+                        role="parent",
+                    )
+                )
+                await session.commit()
+                logger.info("Seeded parent user %s", seed_email)
 
         # Seed clinician user for clinician sandbox / what-if simulations
         result_clinician = await session.execute(
