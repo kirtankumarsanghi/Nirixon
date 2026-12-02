@@ -137,9 +137,10 @@ class Settings(BaseSettings):
         """Accept the URL shapes managed hosts hand out.
 
         Render/Railway/Neon/Supabase give `postgres://` or `postgresql://`, and
-        external URLs append `?sslmode=require`. SQLAlchemy's async engine needs
-        the asyncpg driver, and asyncpg calls the switch `ssl` rather than
-        `sslmode`.
+        external URLs append `?sslmode=...` (and sometimes `channel_binding`).
+        SQLAlchemy's async engine needs the asyncpg driver, and asyncpg calls
+        the switch `ssl` rather than `sslmode` and does not accept
+        `channel_binding`.
         """
         if not isinstance(value, str):
             return value
@@ -148,8 +149,33 @@ class Settings(BaseSettings):
             url = "postgresql+asyncpg://" + url[len("postgres://") :]
         elif url.startswith("postgresql://"):
             url = "postgresql+asyncpg://" + url[len("postgresql://") :]
-        url = url.replace("sslmode=require", "ssl=require")
-        url = url.replace("sslmode=prefer", "ssl=prefer")
+
+        if url.startswith("postgresql+asyncpg://") and "?" in url:
+            from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+            parts = urlsplit(url)
+            raw_params = parse_qsl(parts.query, keep_blank_values=True)
+            has_ssl = any(k.lower() == "ssl" for k, _ in raw_params)
+            filtered: list[tuple[str, str]] = []
+            for k, v in raw_params:
+                lower = k.lower()
+                if lower == "sslmode":
+                    if not has_ssl:
+                        filtered.append(("ssl", v))
+                        has_ssl = True
+                elif lower == "channel_binding":
+                    continue
+                else:
+                    filtered.append((k, v))
+            url = urlunsplit(
+                (
+                    parts.scheme,
+                    parts.netloc,
+                    parts.path,
+                    urlencode(filtered),
+                    parts.fragment,
+                )
+            )
         return url
 
     @property
